@@ -91,7 +91,7 @@ def read_usage(path, rates):
                 raise ValueError(f"usage JSONL line {n} token fields cannot be negative")
             ts = parse_time(row["timestamp"], f"usage JSONL line {n} timestamp")
             ip, op = rates[row["model"]]
-            rows.append((str(row["workflow"]), ts.date().isoformat(), _money(itok * ip / 1000 + otok * op / 1000)))
+            rows.append((str(row["workflow"]), ts, _money(itok * ip / 1000 + otok * op / 1000)))
     if not saw_content:
         raise ValueError("usage JSONL is empty; provide at least one usage object")
     return rows
@@ -100,7 +100,10 @@ def read_usage(path, rates):
 def summarize(rows, budgets, as_of):
     today = as_of.date().isoformat()
     grouped = {}
-    for workflow, day, cost in rows:
+    for workflow, ts, cost in rows:
+        if ts > as_of:
+            continue
+        day = ts.date().isoformat()
         grouped.setdefault((workflow, day), 0.0)
         grouped[(workflow, day)] += cost
     elapsed = (as_of.hour * 3600 + as_of.minute * 60 + as_of.second) / 86400
@@ -120,10 +123,11 @@ def summarize(rows, budgets, as_of):
 
 
 def run(usage_path, rates_path, budgets_path, as_of_text):
+    as_of = parse_time(as_of_text, "as_of")
     rates = load_rates(rates_path)
     budgets = load_budgets(budgets_path)
     rows = read_usage(usage_path, rates)
-    return {"as_of": parse_time(as_of_text, "as_of").isoformat(), "workflows": summarize(rows, budgets, parse_time(as_of_text, "as_of"))}
+    return {"as_of": as_of.isoformat(), "workflows": summarize(rows, budgets, as_of)}
 
 
 def main(argv=None):
